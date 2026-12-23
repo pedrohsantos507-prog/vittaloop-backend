@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using reaproveita_.Data;
 using reaproveita_.Models;
+using System.ComponentModel.DataAnnotations;
 
 namespace reaproveita_.Controllers;
 
@@ -34,8 +35,21 @@ public class ContaController(
         var u = await db.Usuarios.SingleOrDefaultAsync(u =>
             u.Email == email.Trim().ToLowerInvariant() && u.Ativo == true
         );
+
+        if (
+            string.IsNullOrWhiteSpace(email)
+            || !new EmailAddressAttribute().IsValid(email.Trim())
+        )
+        {
+            return BadRequest("E-mail inválido.");
+        }
+
         if (u == null)
             return Ok();
+
+        if (tipo == "CONFIRMACAO_EMAIL" && u.EmailVerificado)
+               return Ok();
+
         var t = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var agora = DateTime.UtcNow;
         db.Add(
@@ -86,8 +100,12 @@ public class ContaController(
     [HttpPost("confirmar")]
     public Task<IActionResult> Confirmar(Confirmacao x) => Consumir(x, "CONFIRMACAO_EMAIL");
 
+
     async Task<IActionResult> Consumir(Confirmacao x, string tipo)
     {
+        if (string.IsNullOrWhiteSpace(x.Token))
+            return BadRequest("Código inválido.");
+
         if (tipo == "RECUPERACAO_SENHA" && (x.Senha == null || x.Senha.Length < 8))
             return BadRequest();
         await using var tx = await db.Database.BeginTransactionAsync(

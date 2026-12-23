@@ -18,7 +18,7 @@ public class VendasController(AppDbContext db) : OperacionalBase(db)
     );
 
     private IQueryable<Vendum> Consulta() =>
-        Db.Venda.Where(e => e.Idestabelecimento == Org && (true));
+        Db.Venda.Where(e => e.Idestabelecimento == Org);
 
     private static object Saida(Vendum e) =>
         new

@@ -12,7 +12,7 @@ public class ProducaoController(AppDbContext db) : OperacionalBase(db)
     public record Entrada(int AlimentoId, decimal Quantidade, DateTime Data);
 
     private IQueryable<Producao> Consulta() =>
-        Db.Producaos.Where(e => e.Idestabelecimento == Org && (true));
+        Db.Producaos.Where(e => e.Idestabelecimento == Org);
 
     private static object Saida(Producao e) =>
         new

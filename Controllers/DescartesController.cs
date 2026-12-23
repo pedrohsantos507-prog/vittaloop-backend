@@ -23,16 +23,18 @@ public class DescartesController(AppDbContext db) : OperacionalBase(db)
             && (e.Destino == "DESCARTE" && e.QuantidadeDescartada > 0 && e.Iddoacao == null)
         );
 
+
     private static object Saida(Sobra e) =>
         new
         {
             id = e.Idsobra,
             alimentoId = e.Idalimento,
             producaoId = e.Idproducao,
-            quantidade = e.QuantidadeSobra,
+            quantidade = e.QuantidadeDescartada,
             data = e.DataRegistro.ToString("yyyy-MM-dd"),
             motivo = e.MotivoDescarte,
         };
+
 
     [HttpGet, Authorize(Policy = "Desperdicios.Visualizar")]
     public async Task<IActionResult> Listar() =>

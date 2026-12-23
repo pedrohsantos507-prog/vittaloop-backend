@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using reaproveita_.Data;
 using reaproveita_.Models;
+using System.ComponentModel.DataAnnotations;
 
 namespace reaproveita_.Controllers;
 
@@ -69,6 +70,16 @@ public class AdministracaoOperacionalController(AppDbContext db) : OperacionalBa
     [HttpPost("funcionarios"), Authorize(Policy = "Usuarios.Registrar")]
     public async Task<IActionResult> Criar(Func x)
     {
+
+        if (
+            string.IsNullOrWhiteSpace(x.Email)
+            || !new EmailAddressAttribute().IsValid(x.Email.Trim())
+            || string.IsNullOrWhiteSpace(x.Cargo)
+        )
+        {
+            return BadRequest("E-mail ou cargo inválido.");
+        }
+
         var email = x.Email.Trim().ToLowerInvariant();
         var u = await Db.Usuarios.SingleOrDefaultAsync(u =>
             u.Email == email && u.Ativo == true && u.EmailVerificado
@@ -87,7 +98,7 @@ public class AdministracaoOperacionalController(AppDbContext db) : OperacionalBa
             Idorganizacao = Org,
             TipoOrg = "ESTABELECIMENTO",
             Perfil = "FUNCIONARIO",
-            Cargo = x.Cargo,
+            Cargo = x.Cargo.Trim(),
             Ativo = x.Ativo,
             DataVinculo = DateTime.UtcNow,
             IdusuarioNavigation = u,
@@ -140,37 +151,75 @@ public class AdministracaoOperacionalController(AppDbContext db) : OperacionalBa
     [HttpPost("convites"), Authorize(Policy = "Usuarios.Registrar")]
     public async Task<IActionResult> CriarConvite(ConviteDto x)
     {
+        if (
+            string.IsNullOrWhiteSpace(x.Email)
+            || !new EmailAddressAttribute().IsValid(x.Email.Trim())
+            || string.IsNullOrWhiteSpace(x.Cargo)
+        )
+        {
+            return BadRequest("E-mail ou cargo inválido.");
+        }
+
+        var email = x.Email.Trim().ToLowerInvariant();
+
+        if (await Db.Set<Convite>().AnyAsync(v =>
+            v.OrganizacaoId == Org
+            && v.Email == email
+            && v.Status == "PENDENTE"))
+        {
+            return Conflict("Já existe um convite pendente para este e-mail.");
+        }
+
+        if (await Db.UsuarioOrganizacaos.AnyAsync(v =>
+            v.Idorganizacao == Org
+            && v.IdusuarioNavigation.Email == email))
+        {
+            return Conflict("Este usuário já possui vínculo com o estabelecimento.");
+        }
+
         var v = new Convite
         {
             OrganizacaoId = Org,
-            Email = x.Email.Trim().ToLowerInvariant(),
-            Cargo = x.Cargo,
+            Email = email,
+            Cargo = x.Cargo.Trim(),
             Status = "PENDENTE",
             DataEnvio = DateTime.UtcNow,
         };
+
         Db.Add(v);
         await Db.SaveChangesAsync();
-        return Ok(
-            new
-            {
-                v.Id,
-                v.Email,
-                v.Cargo,
-                v.Status,
-                dataEnvio = v.DataEnvio.ToString("yyyy-MM-dd"),
-            }
-        );
+
+        return Ok(new
+        {
+            v.Id,
+            v.Email,
+            v.Cargo,
+            v.Status,
+            dataEnvio = v.DataEnvio.ToString("yyyy-MM-dd"),
+        });
     }
+
+
 
     [HttpDelete("convites/{id:int}"), Authorize(Policy = "Usuarios.Editar")]
     public async Task<IActionResult> Cancelar(int id)
     {
         var v = await Db.Set<Convite>()
-            .SingleOrDefaultAsync(v => v.Id == id && v.OrganizacaoId == Org);
+            .SingleOrDefaultAsync(v =>
+                v.Id == id && v.OrganizacaoId == Org
+            );
+
         if (v == null)
             return NotFound();
+
+        if (v.Status != "PENDENTE")
+            return BadRequest("Somente convites pendentes podem ser cancelados.");
+
         v.Status = "CANCELADO";
+
         await Db.SaveChangesAsync();
+
         return NoContent();
     }
+
 }

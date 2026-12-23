@@ -9,7 +9,7 @@ namespace reaproveita_.Controllers;
 [Route("api/doacoes")]
 public class DoacoesController(AppDbContext db) : OperacionalBase(db)
 {
-    bool Instituicao => User.FindFirst("Perfil")?.Value == "Representante";
+    private bool Instituicao => Representante;
 
     [HttpGet, Authorize(Policy = "Doacoes.Visualizar")]
     public async Task<IActionResult> Listar() =>
