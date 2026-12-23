@@ -1,0 +1,6 @@
+@reaproveita__HostAddress = http://localhost:5053
+
+GET {{reaproveita__HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
