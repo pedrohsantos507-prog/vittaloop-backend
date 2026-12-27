@@ -43,21 +43,14 @@ public class DescartesController(AppDbContext db) : OperacionalBase(db)
     [HttpPost, Authorize(Policy = "Desperdicios.Registrar")]
     public async Task<IActionResult> Criar(Entrada x)
     {
-        if (
-            x.Quantidade <= 0
-            || !await AlimentoValido(x.AlimentoId)
-            || !await Db.Producaos.AnyAsync(p =>
-                p.Idproducao == x.ProducaoId
-                && p.Idalimento == x.AlimentoId
-                && p.Idestabelecimento == Org
-                && p.DataProducao <= x.Data
-            )
-            || string.IsNullOrWhiteSpace(x.Motivo)
-        )
-            return BadRequest();
+        if (string.IsNullOrWhiteSpace(x.Motivo) || x.Motivo.Trim().Length > 150)
+            return BadRequest("Informe o motivo do descarte (até 150 caracteres).");
         await using var tx = await Db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable
         );
+        var erro = await ValidarLote(x.ProducaoId, x.AlimentoId, x.Quantidade, x.Data);
+        if (erro != null)
+            return erro;
         var e = new Sobra
         {
             Idestabelecimento = Org,
@@ -69,7 +62,7 @@ public class DescartesController(AppDbContext db) : OperacionalBase(db)
         e.QuantidadeSobra = x.Quantidade;
         e.DataRegistro = x.Data.Date;
         e.QuantidadeDescartada = x.Quantidade;
-        e.MotivoDescarte = x.Motivo;
+        e.MotivoDescarte = x.Motivo.Trim();
         e.DataDescarte = x.Data.Date;
         e.Destino = "DESCARTE";
         Db.Add(e);
@@ -88,24 +81,17 @@ public class DescartesController(AppDbContext db) : OperacionalBase(db)
         var e = await Consulta().SingleOrDefaultAsync(e => e.Idsobra == id);
         if (e == null)
             return NotFound();
-        if (
-            x.Quantidade <= 0
-            || !await AlimentoValido(x.AlimentoId)
-            || !await Db.Producaos.AnyAsync(p =>
-                p.Idproducao == x.ProducaoId
-                && p.Idalimento == x.AlimentoId
-                && p.Idestabelecimento == Org
-                && p.DataProducao <= x.Data
-            )
-            || string.IsNullOrWhiteSpace(x.Motivo)
-        )
-            return BadRequest();
+        if (string.IsNullOrWhiteSpace(x.Motivo) || x.Motivo.Trim().Length > 150)
+            return BadRequest("Informe o motivo do descarte (até 150 caracteres).");
+        var erro = await ValidarLote(x.ProducaoId, x.AlimentoId, x.Quantidade, x.Data, sobraEditada: id);
+        if (erro != null)
+            return erro;
         e.Idproducao = x.ProducaoId;
         e.Idalimento = x.AlimentoId;
         e.QuantidadeSobra = x.Quantidade;
         e.DataRegistro = x.Data.Date;
         e.QuantidadeDescartada = x.Quantidade;
-        e.MotivoDescarte = x.Motivo;
+        e.MotivoDescarte = x.Motivo.Trim();
         e.DataDescarte = x.Data.Date;
         e.Destino = "DESCARTE";
         await Db.SaveChangesAsync();

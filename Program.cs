@@ -120,6 +120,7 @@ if (app.Environment.IsDevelopment())
 
 // Redirecionamento para HTTPS
 if (!app.Environment.IsDevelopment())
+    if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 
 // Configuração do roteamento

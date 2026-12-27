@@ -40,20 +40,14 @@ public class SobrasController(AppDbContext db) : OperacionalBase(db)
     [HttpPost, Authorize(Policy = "Desperdicios.Registrar")]
     public async Task<IActionResult> Criar(Entrada x)
     {
-        if (
-            x.Quantidade <= 0
-            || !await AlimentoValido(x.AlimentoId)
-            || !await Db.Producaos.AnyAsync(p =>
-                p.Idproducao == x.ProducaoId
-                && p.Idalimento == x.AlimentoId
-                && p.Idestabelecimento == Org
-                && p.DataProducao <= x.Data
-            )
-        )
-            return BadRequest();
+        if (x.Destino?.Length > 50)
+            return BadRequest("Destino deve ter até 50 caracteres.");
         await using var tx = await Db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable
         );
+        var erro = await ValidarLote(x.ProducaoId, x.AlimentoId, x.Quantidade, x.Data);
+        if (erro != null)
+            return erro;
         var e = new Sobra
         {
             Idestabelecimento = Org,
@@ -64,7 +58,7 @@ public class SobrasController(AppDbContext db) : OperacionalBase(db)
         e.Idalimento = x.AlimentoId;
         e.QuantidadeSobra = x.Quantidade;
         e.DataRegistro = x.Data.Date;
-        e.Destino = x.Destino;
+        e.Destino = string.IsNullOrWhiteSpace(x.Destino) ? null : x.Destino.Trim();
         Db.Add(e);
         await Db.SaveChangesAsync();
         await Db.Entry(e).ReloadAsync();
@@ -81,22 +75,16 @@ public class SobrasController(AppDbContext db) : OperacionalBase(db)
         var e = await Consulta().SingleOrDefaultAsync(e => e.Idsobra == id);
         if (e == null)
             return NotFound();
-        if (
-            x.Quantidade <= 0
-            || !await AlimentoValido(x.AlimentoId)
-            || !await Db.Producaos.AnyAsync(p =>
-                p.Idproducao == x.ProducaoId
-                && p.Idalimento == x.AlimentoId
-                && p.Idestabelecimento == Org
-                && p.DataProducao <= x.Data
-            )
-        )
-            return BadRequest();
+        if (x.Destino?.Length > 50)
+            return BadRequest("Destino deve ter até 50 caracteres.");
+        var erro = await ValidarLote(x.ProducaoId, x.AlimentoId, x.Quantidade, x.Data, sobraEditada: id);
+        if (erro != null)
+            return erro;
         e.Idproducao = x.ProducaoId;
         e.Idalimento = x.AlimentoId;
         e.QuantidadeSobra = x.Quantidade;
         e.DataRegistro = x.Data.Date;
-        e.Destino = x.Destino;
+        e.Destino = string.IsNullOrWhiteSpace(x.Destino) ? null : x.Destino.Trim();
         await Db.SaveChangesAsync();
         await Db.Entry(e).ReloadAsync();
         await tx.CommitAsync();

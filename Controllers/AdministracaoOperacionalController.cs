@@ -46,7 +46,7 @@ public class AdministracaoOperacionalController(AppDbContext db) : OperacionalBa
         return Ok(x);
     }
 
-    public record Func(string Nome, string Email, string Cargo, bool Ativo);
+    public record Func(string? Nome, string Email, string Cargo, bool Ativo);
 
     private IQueryable<UsuarioOrganizacao> Funcionarios() =>
         Db
@@ -75,6 +75,7 @@ public class AdministracaoOperacionalController(AppDbContext db) : OperacionalBa
             string.IsNullOrWhiteSpace(x.Email)
             || !new EmailAddressAttribute().IsValid(x.Email.Trim())
             || string.IsNullOrWhiteSpace(x.Cargo)
+            || x.Cargo.Trim().Length > 100 || x.Email.Trim().Length > 150
         )
         {
             return BadRequest("E-mail ou cargo inválido.");
@@ -85,13 +86,13 @@ public class AdministracaoOperacionalController(AppDbContext db) : OperacionalBa
             u.Email == email && u.Ativo == true && u.EmailVerificado
         );
         if (u == null)
-            return BadRequest("O funcionário deve cadastrar sua conta primeiro.");
+            return BadRequest("O funcionário precisa ter uma conta ativa e e-mail confirmado. Use a opção de convite para novos funcionários.");
         if (
             await Db.UsuarioOrganizacaos.AnyAsync(v =>
                 v.Idusuario == u.Idusuario && v.Idorganizacao == Org
             )
         )
-            return Conflict();
+            return Conflict("Este usuário já possui vínculo com o estabelecimento. Se estiver inativo, reative-o na lista.");
         var v = new UsuarioOrganizacao
         {
             Idusuario = u.Idusuario,
@@ -104,6 +105,10 @@ public class AdministracaoOperacionalController(AppDbContext db) : OperacionalBa
             IdusuarioNavigation = u,
         };
         Db.Add(v);
+        var pendentes = await Db.Set<Convite>().Where(c => c.OrganizacaoId == Org &&
+            c.Email == email && c.Status == "PENDENTE").ToListAsync();
+        foreach (var convite in pendentes)
+            convite.Status = "ACEITO";
         await Db.SaveChangesAsync();
         return Ok(Saida(v));
     }
@@ -114,7 +119,9 @@ public class AdministracaoOperacionalController(AppDbContext db) : OperacionalBa
         var v = await Funcionarios().SingleOrDefaultAsync(v => v.Idusuario == id);
         if (v == null)
             return NotFound();
-        v.Cargo = x.Cargo;
+        if (string.IsNullOrWhiteSpace(x.Cargo) || x.Cargo.Trim().Length > 100)
+            return BadRequest("Informe um cargo de até 100 caracteres.");
+        v.Cargo = x.Cargo.Trim();
         v.Ativo = x.Ativo;
         await Db.SaveChangesAsync();
         return Ok(Saida(v));
@@ -155,6 +162,7 @@ public class AdministracaoOperacionalController(AppDbContext db) : OperacionalBa
             string.IsNullOrWhiteSpace(x.Email)
             || !new EmailAddressAttribute().IsValid(x.Email.Trim())
             || string.IsNullOrWhiteSpace(x.Cargo)
+            || x.Cargo.Trim().Length > 100 || x.Email.Trim().Length > 150
         )
         {
             return BadRequest("E-mail ou cargo inválido.");

@@ -29,6 +29,7 @@ public class VendasController(AppDbContext db) : OperacionalBase(db)
             quantidade = e.QuantidadeVendida,
             data = e.DataVenda.ToString("yyyy-MM-dd"),
             e.ValorTotal,
+            e.ValorUnitario,
         };
 
     [HttpGet, Authorize(Policy = "Vendas.Visualizar")]
@@ -38,28 +39,24 @@ public class VendasController(AppDbContext db) : OperacionalBase(db)
     [HttpPost, Authorize(Policy = "Vendas.Registrar")]
     public async Task<IActionResult> Criar(Entrada x)
     {
-        if (
-            x.Quantidade <= 0
-            || !await AlimentoValido(x.AlimentoId)
-            || !await Db.Producaos.AnyAsync(p =>
-                p.Idproducao == x.ProducaoId
-                && p.Idalimento == x.AlimentoId
-                && p.Idestabelecimento == Org
-                && p.DataProducao <= x.Data
-            )
-            || x.ValorTotal < 0
-        )
-            return BadRequest();
         await using var tx = await Db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable
         );
+        var erro = await ValidarLote(x.ProducaoId, x.AlimentoId, x.Quantidade, x.Data);
+        if (erro != null)
+            return erro;
+        var preco = await Db.Alimentos.Where(a => a.Idalimento == x.AlimentoId && a.Idestabelecimento == Org)
+            .Select(a => a.PrecoVenda).SingleAsync();
+        var total = decimal.Round(preco * x.Quantidade, 2, MidpointRounding.AwayFromZero);
+        if (total > 9999999999.99m)
+            return BadRequest("Valor total excede o limite permitido.");
         var e = new Vendum { Idestabelecimento = Org, Idusuario = UsuarioId };
         e.Idproducao = x.ProducaoId;
         e.Idalimento = x.AlimentoId;
         e.QuantidadeVendida = x.Quantidade;
         e.DataVenda = x.Data.Date;
-        e.ValorTotal = x.ValorTotal;
-        e.ValorUnitario = decimal.Round(x.ValorTotal / x.Quantidade, 4);
+        e.ValorTotal = total;
+        e.ValorUnitario = preco;
         Db.Add(e);
         await Db.SaveChangesAsync();
         await Db.Entry(e).ReloadAsync();
@@ -76,24 +73,23 @@ public class VendasController(AppDbContext db) : OperacionalBase(db)
         var e = await Consulta().SingleOrDefaultAsync(e => e.Idvenda == id);
         if (e == null)
             return NotFound();
-        if (
-            x.Quantidade <= 0
-            || !await AlimentoValido(x.AlimentoId)
-            || !await Db.Producaos.AnyAsync(p =>
-                p.Idproducao == x.ProducaoId
-                && p.Idalimento == x.AlimentoId
-                && p.Idestabelecimento == Org
-                && p.DataProducao <= x.Data
-            )
-            || x.ValorTotal < 0
-        )
-            return BadRequest();
+        var erro = await ValidarLote(x.ProducaoId, x.AlimentoId, x.Quantidade, x.Data, vendaEditada: id);
+        if (erro != null)
+            return erro;
+        // A edição mantém o preço histórico quando o alimento não muda.
+        var preco = e.Idalimento == x.AlimentoId
+            ? e.ValorUnitario
+            : await Db.Alimentos.Where(a => a.Idalimento == x.AlimentoId && a.Idestabelecimento == Org)
+                .Select(a => a.PrecoVenda).SingleAsync();
+        var total = decimal.Round(preco * x.Quantidade, 2, MidpointRounding.AwayFromZero);
+        if (total > 9999999999.99m)
+            return BadRequest("Valor total excede o limite permitido.");
         e.Idproducao = x.ProducaoId;
         e.Idalimento = x.AlimentoId;
         e.QuantidadeVendida = x.Quantidade;
         e.DataVenda = x.Data.Date;
-        e.ValorTotal = x.ValorTotal;
-        e.ValorUnitario = decimal.Round(x.ValorTotal / x.Quantidade, 4);
+        e.ValorTotal = total;
+        e.ValorUnitario = preco;
         await Db.SaveChangesAsync();
         await Db.Entry(e).ReloadAsync();
         await tx.CommitAsync();
